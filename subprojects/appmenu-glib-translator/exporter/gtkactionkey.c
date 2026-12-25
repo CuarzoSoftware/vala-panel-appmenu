@@ -71,7 +71,6 @@ gtk_action_key_new (const char *full_name)
 {
   GtkActionKey *self;
   const char *separator;
-  const char *p;
 
   g_return_val_if_fail (full_name != NULL, NULL);
 
@@ -80,10 +79,6 @@ gtk_action_key_new (const char *full_name)
       separator == full_name ||
       (separator != NULL && separator[1] == '\0'))
     return NULL;
-
-  for (p = full_name; *p != '\0'; p++)
-    if (!g_ascii_isalnum (*p) && *p != '.' && *p != '-' && *p != '_')
-      return NULL;
 
   G_LOCK (action_keys);
 

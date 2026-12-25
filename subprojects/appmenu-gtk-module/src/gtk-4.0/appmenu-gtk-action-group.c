@@ -89,7 +89,19 @@ struct _UnityGtkAction
 	GListModel *widgets;
 	bool missing;
 	bool enabled;
+	bool selected; /* radio only: state is the one of the selected item, not just of some item */
 };
+
+/* g_action_print_detailed_name() only takes the names g_action_name_is_valid() does, but GTK takes
+ * others too (e.g. with underscores). Both forms are read by g_action_parse_detailed_name() */
+static char *unity_gtk_action_print_detailed_name(const char *name, GVariant *target)
+{
+	if (g_action_name_is_valid(name))
+		return g_action_print_detailed_name(name, target);
+
+	g_autofree char *value = g_variant_print(target, TRUE);
+	return g_strdup_printf("%s(%s)", name, value);
+}
 
 static char *unity_gtk_action_encode_for_label(const char *str)
 {
@@ -140,6 +152,41 @@ static void unity_gtk_action_signal_state_type(struct _UnityGtkAction *self)
 	g_action_group_action_added(G_ACTION_GROUP(self->group), self->unmangled);
 }
 
+/* Takes the state from an item's widget, returns whether it changed */
+static bool unity_gtk_action_sync_state(struct _UnityGtkAction *self, GObject *w)
+{
+	g_autofree char *name             = NULL;
+	g_autoptr(GVariant) default_value = NULL;
+	g_autofree char *text             = NULL;
+	gboolean active;
+
+	if (!self->state_type)
+		return false;
+
+	g_object_get(w, "text", &text, "active", &active, NULL);
+	if (!text)
+		return false;
+	g_autofree char *decoded = unity_gtk_action_decode_for_label(text);
+	if (!g_action_parse_detailed_name(decoded, &name, &default_value, NULL) ||
+	    !g_str_equal(name, self->unmangled))
+		return false;
+
+	bool have_target = !!default_value;
+	if (!default_value)
+		default_value = g_variant_ref_sink(g_variant_new_boolean(active));
+	if (!active && have_target)
+		return false;
+
+	bool was_selected = self->selected;
+	self->selected    = true;
+	if (self->state && g_variant_equal(self->state, default_value))
+		return have_target && !was_selected;
+
+	g_clear_pointer(&self->state, g_variant_unref);
+	self->state = g_variant_ref(default_value);
+	return true;
+}
+
 static void unity_gtk_action_widget_notify(GObject *w, GParamSpec *pspec, void *data)
 {
 	struct _UnityGtkAction *self = (struct _UnityGtkAction *)data;
@@ -155,30 +202,9 @@ static void unity_gtk_action_widget_notify(GObject *w, GParamSpec *pspec, void *
 	}
 	else if (g_str_equal(pspec->name, "active"))
 	{
-		if (self->state_type)
-		{
-			g_autofree char *name             = NULL;
-			g_autoptr(GVariant) default_value = NULL;
-			g_autofree char *text             = NULL;
-			gboolean active;
-			g_object_get(w, "text", &text, "active", &active, NULL);
-			g_autofree char *decoded = unity_gtk_action_decode_for_label(text);
-			g_action_parse_detailed_name(decoded, &name, &default_value, NULL);
-			if (g_str_equal(name, self->unmangled))
-			{
-				bool have_target = !!default_value;
-				if (!default_value)
-					default_value =
-					    g_variant_ref_sink(g_variant_new_boolean(active));
-				if ((!active && have_target) ||
-				    g_variant_equal(self->state, default_value))
-					return;
-				g_variant_unref(self->state);
-				self->state = g_variant_ref(default_value);
-				g_action_group_action_state_changed(G_ACTION_GROUP(self->group),
-				                                    self->unmangled, self->state);
-			}
-		}
+		if (unity_gtk_action_sync_state(self, w))
+			g_action_group_action_state_changed(G_ACTION_GROUP(self->group),
+			                                    self->unmangled, self->state);
 	}
 	else if (g_str_equal(pspec->name, "role"))
 	{
@@ -209,7 +235,7 @@ static GtkWidget *unity_gtk_action_get_widget_by_state(struct _UnityGtkAction *s
 	g_autofree char *label = NULL;
 	bool no_state = self->state_type && g_variant_type_equal(self->state_type, G_VARIANT_TYPE_BOOLEAN);
 	if (state && !no_state)
-		label = g_action_print_detailed_name(self->unmangled, state);
+		label = unity_gtk_action_print_detailed_name(self->unmangled, state);
 	else
 		label = g_strdup(self->unmangled);
 	g_autofree char *encoded = unity_gtk_action_encode_for_label(label);
@@ -251,6 +277,11 @@ static void connect_widgets(struct _UnityGtkAction *self, GListModel *list, int 
 			continue;
 		if (!g_signal_handler_find(w, G_SIGNAL_MATCH_FUNC, 0, 0, NULL, unity_gtk_action_widget_notify, NULL)) 
 			g_signal_connect(w, "notify", G_CALLBACK(unity_gtk_action_widget_notify), self);
+		/* Added already active: there won't be a notification */
+		if (self->state_type && g_variant_type_equal(self->state_type, G_VARIANT_TYPE_STRING) &&
+		    unity_gtk_action_sync_state(self, G_OBJECT(w)))
+			g_action_group_action_state_changed(G_ACTION_GROUP(self->group),
+			                                    self->unmangled, self->state);
 	}
 }
 
@@ -266,7 +297,15 @@ static void state_type(struct _UnityGtkAction *self)
 		self->state = g_variant_ref_sink(g_variant_new_boolean(active));
 	}
 	if (role == GTK_ACCESSIBLE_ROLE_MENU_ITEM_RADIO)
+	{
+		/* The selected item isn't always the first one */
 		self->state_type = (GVariantType *)G_VARIANT_TYPE_STRING;
+		for (guint i = 0; i < g_list_model_get_n_items(self->widgets); i++)
+		{
+			g_autoptr(GObject) w = g_list_model_get_item(self->widgets, i);
+			unity_gtk_action_sync_state(self, w);
+		}
+	}
 	self->missing = !check_missing_item_in_batch(self, self->widgets, 0,
 	                                             g_list_model_get_n_items(self->widgets));
 	if (!self->missing)
@@ -311,7 +350,7 @@ static void unity_gtk_action_connect_widgets(struct _UnityGtkAction *self)
 
 static void unity_gtk_action_add_state(struct _UnityGtkAction *self, GVariant *state)
 {
-	g_autofree char *label    = g_action_print_detailed_name(self->unmangled, state);
+	g_autofree char *label    = unity_gtk_action_print_detailed_name(self->unmangled, state);
 	g_autofree char *encoded  = unity_gtk_action_encode_for_label(label);
 	g_autoptr(GMenuItem) item = g_menu_item_new(encoded, self->unmangled);
 	g_menu_item_set_attribute_value(item, G_MENU_ATTRIBUTE_TARGET, state);
@@ -334,7 +373,7 @@ static void unity_gtk_action_change_action_state(struct _UnityGtkAction *self, G
 	}
 	else if (g_variant_type_equal(self->state_type, G_VARIANT_TYPE_STRING))
 	{
-		g_autofree char *state_label = g_action_print_detailed_name(self->unmangled, state);
+		g_autofree char *state_label = unity_gtk_action_print_detailed_name(self->unmangled, state);
 		g_autofree char *encoded     = unity_gtk_action_encode_for_label(state_label);
 		for (int i = 0; i < g_list_model_get_n_items(self->widgets); i++)
 		{
@@ -373,7 +412,7 @@ static struct _UnityGtkAction *unity_gtk_action_new(UnityGtkActionGroup *group,
 	if (state)
 	{
 		self->state            = g_variant_ref_sink(state);
-		g_autofree char *label = g_action_print_detailed_name(self->unmangled, state);
+		g_autofree char *label = unity_gtk_action_print_detailed_name(self->unmangled, state);
 		char *encoded          = unity_gtk_action_encode_for_label(label);
 		g_menu_item_set_action_and_target_value(item, self->unmangled, state);
 		g_menu_item_set_attribute_value(item, G_MENU_ATTRIBUTE_LABEL,
@@ -462,7 +501,13 @@ static gboolean monitor_action_group_query_action(GActionGroup *action_group,
 		*state_hint = NULL;
 
 	if (state && act->state_type)
-		*state = g_variant_ref(act->state);
+	{
+		/* The state may be none of the items' */
+		bool unselected = g_variant_type_equal(act->state_type, G_VARIANT_TYPE_STRING) &&
+		                  !act->selected;
+		*state = unselected || !act->state ? g_variant_ref_sink(g_variant_new_string(""))
+		                                   : g_variant_ref(act->state);
+	}
 
 	return TRUE;
 }
