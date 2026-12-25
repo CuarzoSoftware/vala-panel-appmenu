@@ -1,106 +1,39 @@
----
-Vala Panel Application Menu
----
+# cz-appmenu
 
-Vala Panel Application Menu is a Global Menu applet for use with Vala Panel, xfce4-panel and mate-panel (Budgie 10.x is also planned). unity-gtk-module is used as a backend, and thus must also be installed (see instructions, below).
+Shows the menus of GTK 3 and GTK 4 apps in the global menu bar of the [Cuarzo](https://github.com/CuarzoSoftware/Cuarzo) desktop.
 
-**REQUIRED DEPENDENCES**
+It's a fork of [vala-panel-appmenu](https://gitlab.com/vala-panel-project/vala-panel-appmenu), by Konstantin Pugin, which keeps only its `appmenu-gtk-module` (originally `unity-gtk-module`, by Ryan Lortie and William Hua) and the `appmenu-glib-translator` library it uses. The panel applets, the registrar and the Java support aren't here: see the original project for them.
 
- * GLib (>= 2.50.0)
- * GTK+ (>= 3.22.0)
- * valac (>= 0.24.0)
- * libwnck (>=3.4.8)
+## How it works
 
----
-Compilation Instructions (Non-Distribution-Specific)
----
-  * Install all the required dependencies listed above. These packages may have different names depending on your distribution. Please see [below](#dependency-packages) for the package names on some specific distributions (i.e. Ubuntu).
-  * Clone this repository to your `home` directory by typing:
-  `git clone https://gitlab.com/vala-panel-project/vala-panel-appmenu.git` then `cd` into the directory.
-  * You're **almost** ready to run `meson`. First, review the following flags:
-    * Meson flags:
-      * `-Dxfce=[enabled/disabled]` Use `enabled` to compile applet for XFCE Panel
-      * `-Dbudgie=[enabled/disabled]` Use `enabled` to compile for budgie (experimental)
-      * `-Dvalapanel=[enabled/disabled]` Use `enabled` to compile for Vala Panel
-      * `-Dmate=[enabled/disabled]` Use `enabled` to compile for MATE Panel
-      * `-Djayatana=[enabled/disabled]` Use `enabled` to include Jayatana library (enable global menu for java swing applications), requires CMake
-      * `-Dappmenu-gtk-module=enabled` Use this flag if you are compiling for a distro other than Arch (see instructions below for including unity-gtk-module with Arch) or Ubuntu (Ubuntu users can install unity-gtk-module from the ubuntu repositories--see 'Post-build Instructions', below).
-      * `--prefix=[path]` By default, Vala-Panel-Appmenu will install in the `/usr/local` directory. You can use this flag to change that. For some DEs (XFCE, for example), it is required to match install prefix with panel prefix (`/usr` in most distros), so, do not forget it.
-  * once you've decided on any flags you want to include, type (from your build directory) `meson [flags] [dir]`
-  * once the build is successful, you can compile and install Vala-Panel-Appmenu by typing `cd [dir] && ninja && sudo ninja install`
----
-Post-Build Instructions
----
-- Install GTK module using instructions below
-- To get QT menus to work, install your distribution's qt4 and qt5 appmenu packages. In Ubuntu 17.04, for example, this involves typing `sudo apt-get install appmenu-qt`
-  
-To install and enable unity-gtk-module for your distro:
+It's a module that GTK loads into each app. It exports the app's menu bar with D-Bus (`com.canonical.dbusmenu`), hides it from the window, and tells the compositor where to find it (`org_kde_kwin_appmenu_manager`). [Heaven](https://github.com/CuarzoSoftware/Heaven) reads it and shows it in the bar.
 
- **UBUNTU-BASED DISTROS**
- - Install appmenu-gtk-module by typing `sudo apt-get install appmenu-gtk-module-common appmenu-gtk2-module appmenu-gtk3-module`
- - Follow instructions in (appmenu-gtk-module) [README](subprojects/appmenu-gtk-module/README.md), but replace any occurence of `appmenu-gtk-module` to `unity-gtk-module`
+Everything is installed in a folder of its own, `<prefix>/lib/cz-appmenu`, so it doesn't conflict with the distro's `appmenu-gtk-module` nor affect other desktops. `cuarzo-session` enables it, with:
 
- **ARCH-BASED DISTROS**
-* Install from AUR [appmenu-gtk-module-git](https://aur.archlinux.org/packages/appmenu-gtk-module-git/) for GTK applications to work
-* Install [Appmenu](https://aur.archlinux.org/packages/appmenu-qt4) to get appmenu for Qt4 Applications to work. Qt 5.7 and 6 must work out of the box.
-* Install these [libdbusmenu-glib](https://archlinux.org/packages/libdbusmenu-glib/) [libdbusmenu-gtk3](https://archlinux.org/packages/libdbusmenu-gtk3/) [libdbusmenu-gtk2](https://archlinux.org/packages/libdbusmenu-gtk2/) to get Chromium/Google Chrome to work
- - Follow instructions in the (appmenu-gtk-module) [README](subprojects/appmenu-gtk-module/README.md), if it is not enabled automatically.
-
- **DISTROS OTHER THAN ARCH OR UBUNTU**
- - When building vala-panel-appmenu with meson, use the flag, `-Dappmenu-gtk-module=enabled`
- - Follow instructions in the (appmenu-gtk-module) [README](subprojects/appmenu-gtk-module/README.md)
-
-
-**NOTE**: 
-Vala-Panel-Appmenu conflicts with [qt5ct](https://sourceforge.net/p/qt5ct/tickets/34/) before 21.04.2017, so, if you are using an older version of qt5ct, use another PlatformTheme.
-
----
-Desktop Environment-Specific Settings
----
-When using the Vala-panel-appmenu as an XFCE or MATE menu applet, you have to configure the appmenu to show in the panel applet, rather than on each individual window. This configuration should remove any 'double' menus you may experience:
-
-**XFCE**
-- If you are using Vala-Panel-Appmenu for XFCE-Panel, type the following lines into your console:
-```
-xfconf-query -c xsettings -p /Gtk/ShellShowsMenubar -n -t bool -s true
-xfconf-query -c xsettings -p /Gtk/ShellShowsAppmenu -n -t bool -s true
+```sh
+GTK_PATH=<prefix>/lib/cz-appmenu   # where GTK looks for modules
+GTK_MODULES=cz-appmenu             # only GTK 3 needs it
 ```
 
-**MATE**
-- Enable the appmenu and menubar in gtk with these steps:
-- If you are using MATE>=1.19 (or 1.18 in Ubuntu), use this commands:
-```
-gsettings set org.mate.interface gtk-shell-shows-app-menu true
-gsettings set org.mate.interface gtk-shell-shows-menubar true
-```
+Settings (e.g. apps to leave out) are read from `<prefix>/lib/cz-appmenu/default.conf`, and can be changed in `/etc/xdg/cz-appmenu/default.conf` or `~/.config/cz-appmenu/default.conf`.
 
-**BUDGIE**
-- If you using gnome-settings-daemon, you should go to dconf-editor and set key `org.gnome.settings-daemon.plugins.xsettings.overrides` to `{'Gtk/ShellShowsAppMenu': <0>, 'Gtk/ShellShowsMenubar': <1>}`
+Other apps don't use this module: Qt apps have [QtCuarzo](https://github.com/CuarzoSoftware/QtCuarzo), Chrome needs nothing, and Electron and Firefox need libdbusmenu, which the `cz-appmenu` packages install.
 
-- If commands above does not work, create or edit .config/gtk-3.0/settings.ini file in your home(~) directory and add the following lines to it under `[Settings]`:
-```
-  gtk-shell-shows-app-menu=true
-  gtk-shell-shows-menubar=true
+## Build
+
+Needs Meson 1.3, GLib, Wayland, wayland-protocols, and GTK 3.22 and/or GTK 4.18. It's built for the versions of GTK found.
+
+```sh
+meson setup build
+meson compile -C build
+sudo meson install -C build
 ```
 
----
-Experimental Features
----
-**JAyatana**
+## Branches
 
-JAyatana allows for displaying global menus in Java Swing applications. Because Vala-Panel-Appmenu uses the unity-gtk-module backend, this should theoretically work with JAyatana, although applications such as Netbeans and the JetBrains suite of IDEs require some configuration, which you can figure out with a cursory internet search.
+- `main`: what Cuarzo uses.
+- `upstream-fixes`: the original project plus fixes meant for it, one per commit, without anything of Cuarzo.
 
-There are some problems with the implementation, notably that you need to include `env XDG_CURRENT_DESKTOP=Unity` to the beginning of your launch command.
+## License
 
-Basic Instructions for Enabling JAyatana:
-* Install OpenJDK >= 9 or JDK >= 1.9
-* Build vala-panel-appmenu with `-DENABLE_JAYATANA=ON`
-* Add following lines to your ~/.profile and ~/.bashrc, in any order:
-```
-export _JAVA_OPTIONS="${_JAVA_OPTIONS} -javaagent:/usr/share/java/jayatanaag.jar"
-export JAYATANA_FORCE=1
-```
-
-Author
-===
- * Rilian La Te aka Athor <ria.freelander@gmail.com>
+LGPL 3 or later, as the original project.
