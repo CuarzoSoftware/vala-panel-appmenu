@@ -71,6 +71,9 @@ static GKeyFile *load_settings(void)
 {
 	GKeyFile *key_file = g_key_file_new();
 
+	/* Ours, installed next to the modules: found with any prefix, unlike /etc/xdg */
+	merge_config_file(key_file, APPMENU_LIBDIR "/" APPMENU_DEFAULT_CONFIG);
+
 	for (const char *const *dir = g_get_system_config_dirs(); *dir != NULL; dir++)
 		load_generic_config(key_file, *dir);
 	for (const char *const *dir = g_get_system_config_dirs(); *dir != NULL; dir++)

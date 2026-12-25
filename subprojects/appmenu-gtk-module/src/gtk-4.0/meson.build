@@ -1,6 +1,5 @@
-libdir = gtk4.get_variable(pkgconfig: 'libdir')
 gtk_bin_ver = gtk4.get_variable(pkgconfig: 'gtk_binary_version')
-immoduledir = join_paths(libdir, 'gtk-4.0', gtk_bin_ver, 'immodules')
+immoduledir = module_dir / gtk_bin_ver / 'immodules'
 
 gtk4_parser_inc = include_directories('.')
 gtk4_action_group_sources = files(
@@ -14,7 +13,7 @@ gtk4_module_sources = files(
 )
 
 loader_mod = shared_module(
-    'appmenu-loader', files('loader.c'), config_sources,
+    module_name + '-loader', files('loader.c'), config_sources,
     dependencies: giounix,
     include_directories: appmenu_inc,
     install: true,
@@ -28,12 +27,12 @@ gtk4_parser_lib = static_library(
 
 
 gtk4_module = shared_module(
-    'appmenu-gtk-module', config_sources, common_gtk_sources, gtk4_module_sources, kwin_sources,
+    module_name, config_sources, common_gtk_sources, gtk4_module_sources, kwin_sources,
     dependencies: [gtk4, wayland_dep, importer_dep],
     include_directories: [appmenu_inc, gtk4_parser_inc],
     link_with: gtk4_parser_lib,
     install: true,
-    install_dir: join_paths(prefix / get_option('libdir') / 'loader-gtk4' / 'modules')
+    install_dir: module_dir / 'gtk4'
 )
 
 gtk4_parser_dep = declare_dependency(

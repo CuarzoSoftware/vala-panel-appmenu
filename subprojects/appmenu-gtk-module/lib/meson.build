@@ -21,26 +21,15 @@ lib_headers = [
 parser_inc = include_directories('.')
 parser_kwargs = {
     'sources': lib_sources+lib_headers+lib_private_headers,
-    'install': true,
-    'version': meson.project_version(),
-    'soversion': '0'
-}
-pc_kwargs = {
-    'description': 'GtkMenuShell to GMenuModel parser',
-    'variables': ['exec_prefix=@0@'.format(join_paths(prefix,get_option('libexecdir')))],
-    'extra_cflags': ['-I${includedir}/appmenu-gtk-parser']
+    'pic': true
 }
 
 if build_gtk2
-    gtk2_parser_lib = shared_library(
+    gtk2_parser_lib = static_library(
         'appmenu-gtk2-parser',
         dependencies: gtk2,
         c_args: '-Wno-deprecated-declarations',
         kwargs: parser_kwargs
-    )
-    pkgconfig.generate(gtk2_parser_lib,
-        requires: gtk2,
-        kwargs: pc_kwargs
     )
     gtk2_parser_dep = declare_dependency(
         include_directories: parser_inc,
@@ -50,35 +39,14 @@ if build_gtk2
 endif
 
 if build_gtk3
-    gtk3_parser_lib = shared_library(
+    gtk3_parser_lib = static_library(
         'appmenu-gtk3-parser',
         dependencies: gtk3,
         kwargs: parser_kwargs
-    )
-    pkgconfig.generate(gtk3_parser_lib,
-        requires: gtk3,
-        kwargs: pc_kwargs
     )
     gtk3_parser_dep = declare_dependency(
         include_directories: parser_inc,
         link_with: gtk3_parser_lib,
         dependencies: gtk3
-    )
-endif
-
-if build_gtk2 or build_gtk3
-    install_headers(lib_headers, subdir: 'appmenu-gtk-parser')
-endif
-
-if build_gtk3
-    parser_gir = gnome.generate_gir(gtk3_parser_lib,
-        sources: lib_headers + lib_sources,
-        includes: [ 'GObject-2.0', 'Gio-2.0', 'Gtk-3.0' ],
-        namespace: 'AppmenuGtkParser',
-        header: lib_headers,
-        identifier_prefix: 'UnityGtk',
-        symbol_prefix: 'unity_gtk',
-        nsversion: meson.project_version(),
-        install: true
     )
 endif

@@ -24,6 +24,11 @@ datadir = get_option('datadir')
 localedir = get_option('localedir')
 docdir = join_paths(prefix,datadir, 'doc')
 
+# A folder of its own (GTK_PATH, set by cuarzo-session), always in lib so the session finds it: no
+# conflicts with the distro's module, and other desktops don't load it
+module_name = 'cz-appmenu'
+module_dir = prefix / 'lib' / module_name
+
 ################
 # Dependencies #
 ################
@@ -40,36 +45,26 @@ gtk3_ver = '>=3.22.0'
 gtk4_ver = '>=4.18.0'
 
 gtk2 = dependency('gtk+-2.0', version: gtk2_ver, required: gtk2_requested)
-gtk3 = dependency('gtk+-3.0', version: gtk3_ver, required: gtk3_requested)
-gtk4 = dependency('gtk4', version: gtk4_ver, required: gtk4_requested)
+# Built for the GTK versions found
+gtk3 = dependency('gtk+-3.0', version: gtk3_ver, required: false)
+gtk4 = dependency('gtk4', version: gtk4_ver, required: false)
 
 build_gtk2 = gtk2.found()
-build_gtk3 = gtk3.found()
-build_gtk4 = gtk4.found()
+build_gtk3 = gtk3_requested and gtk3.found()
+build_gtk4 = gtk4_requested and gtk4.found()
 
 wayland_requested = get_option('wayland')
 tests_requested = get_option('tests')
-importer_dep = dependency('appmenu-glib-translator', version : '>=26.12', required: wayland_requested or tests_requested, fallback : ['appmenu-glib-translator', 'translator_dep'])
+# The one here, not the system's: a static library
+importer_dep = subproject('appmenu-glib-translator').get_variable('translator_dep')
 wl_dep = dependency('wayland-client', required: wayland_requested)
 
 #################
 # Configuration #
 #################
 
-readmes = [
-    'README.md',
-    'TODO',
-    'AUTHORS'
-]
-install_data(readmes, install_dir : join_paths(get_option('datadir'), 'doc', meson.project_name()))
-install_data('LICENSE', install_dir : join_paths(get_option('datadir'), 'licenses', meson.project_name()))
-
-
 subdir('wayland')
 subdir('lib')
 subdir('src')
 subdir('data')
-if get_option('docs') and build_gtk3
-    subdir('docs')
-endif
 subdir('tests')
