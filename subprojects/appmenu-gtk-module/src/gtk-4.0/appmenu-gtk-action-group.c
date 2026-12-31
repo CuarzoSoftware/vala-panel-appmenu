@@ -485,26 +485,27 @@ static gboolean monitor_action_group_query_action(GActionGroup *action_group,
 
 	if (parameter_type)
 	{
+		/* The type of the items' targets, not always a string */
 		bool is_parless = !act->state_type ||
 		                  g_variant_type_equal(act->state_type, G_VARIANT_TYPE_BOOLEAN);
-		*parameter_type = (act->state_type &&
-		                   g_variant_type_equal(act->state_type, G_VARIANT_TYPE_STRING))
-		                      ? G_VARIANT_TYPE_STRING
-		                  : act->state && !is_parless ? g_variant_get_type(act->state)
-		                                              : NULL;
+		*parameter_type = is_parless   ? NULL
+		                  : act->state ? g_variant_get_type(act->state)
+		                               : G_VARIANT_TYPE_STRING;
 	}
 
+	/* The state may be none of the items' */
+	bool unselected = act->state_type &&
+	                  g_variant_type_equal(act->state_type, G_VARIANT_TYPE_STRING) && !act->selected;
+
 	if (state_type)
-		*state_type = act->state_type;
+		*state_type = act->state_type && act->state && !unselected ? g_variant_get_type(act->state)
+		                                                           : act->state_type;
 
 	if (state_hint)
 		*state_hint = NULL;
 
 	if (state && act->state_type)
 	{
-		/* The state may be none of the items' */
-		bool unselected = g_variant_type_equal(act->state_type, G_VARIANT_TYPE_STRING) &&
-		                  !act->selected;
 		*state = unselected || !act->state ? g_variant_ref_sink(g_variant_new_string(""))
 		                                   : g_variant_ref(act->state);
 	}
